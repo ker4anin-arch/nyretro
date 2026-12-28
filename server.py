@@ -17,12 +17,24 @@ db=json.loads(file.read_text()) if file.exists() else dict(i=0,answers={},votes=
 online={}
 db.setdefault('round_id',secrets.token_hex(12))
 
+# Previous builds numbered votes by position among approved answers.
+# Keep the original answer index even if the host later hides a suggestion.
+if not db.get('direct_publish'):
+ for idx,slide in enumerate(slides):
+  if slide['kind']!='vote':continue
+  rows=db['answers'].get(str(idx-1),[])
+  approved=[n for n,row in enumerate(rows) if row['ok']]
+  for uid,pos in list(db['votes'].get(str(idx),{}).items()):
+   if pos in range(len(approved)):db['votes'][str(idx)][uid]=approved[pos]
+  for row in rows:row['ok']=True
+ db['direct_publish']=True
+
 def reset_round():
  global db,token
  archives=file.parent/'archives'
  archives.mkdir(mode=0o700,exist_ok=True)
  backup=archives/('retro-'+time.strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(4)+'.json')
- fresh=dict(i=0,answers={},votes={},users={},closed=[],rev=db['rev']+1,
+ fresh=dict(direct_publish=True,i=0,answers={},votes={},users={},closed=[],rev=db['rev']+1,
             round_id=secrets.token_hex(12),signal='reset')
  next_token=secrets.token_urlsafe(12)
  with backup.open('x') as out:
@@ -98,10 +110,14 @@ def options(i):
  if k=='law':return deck['laws']
  if k=='vote':return [r['body'] for r in db['answers'].get(str(i-1),[]) if r['ok']]
  return []
+def choice_ids(i):
+ if slides[i]['kind']=='vote':
+  return [n for n,row in enumerate(db['answers'].get(str(i-1),[])) if row['ok']]
+ return list(range(len(options(i))))
 def results(i):
  opts=options(i)
  v=list(db['votes'].get(str(i),{}).values())
- return sorted([[s,v.count(j)] for j,s in enumerate(opts)],key=lambda x:-x[1])
+ return sorted([[s,v.count(j)] for j,s in zip(choice_ids(i),opts)],key=lambda x:-x[1])
 @app.get('/state')
 def state():
  with lock:
@@ -110,9 +126,9 @@ def state():
   if u:online[u]=time.time()
   i=db['i'];s=slides[i];k=s['kind'];j=str(i)
   a=db['answers'].get(j,[])
-  out=dict(round_id=db['round_id'],signal=db.get('signal',''),i=i,rev=db['rev'],closed=j in db['closed'],s=s,options=options(i),registered=u in db['users'],voted=u in db['votes'].get(j,{}),names=deck['names'] if k=='thanks' else [deck['names'][p] for p in (4,17,15)] if k=='wish' else [])
+  out=dict(round_id=db['round_id'],signal=db.get('signal',''),i=i,rev=db['rev'],closed=j in db['closed'],s=s,options=options(i),choice_ids=choice_ids(i),registered=u in db['users'],voted=db['votes'].get(j,{}).get(u) in choice_ids(i),names=deck['names'] if k=='thanks' else [deck['names'][p] for p in (4,17,15)] if k=='wish' else [])
   if session.get('admin'):
-   out.update(rows=a,counts=results(i-1 if k=='result' else i),online=[n for key,n in db['users'].items() if time.time()-online.get(key,0)<12])
+   out.update(responded=len(db.get('responded',{}).get(j,[])),rows=a,counts=results(i-1 if k=='result' else i),online=[n for key,n in db['users'].items() if time.time()-online.get(key,0)<12])
   return out
 @app.post('/do')
 def action():
@@ -138,14 +154,19 @@ def action():
    if j in db['closed'] or k in ('','result','join'):abort(409)
    if k in ('law','vote'):
     v=db['votes'].setdefault(j,{})
-    if u in v or x['choice'] not in range(len(options(i))):abort(409)
-    v[u]=x['choice']
+    ids=choice_ids(i)
+    if v.get(u) in ids or x['choice'] not in range(len(ids)):abort(409)
+    if x.get('choice_id')!=ids[x['choice']]:abort(409)
+    v[u]=ids[x['choice']]
    else:
     body=str(x['body']).strip()[:170]
     if not body:abort(400)
     to=x.get('to','') if k in ('thanks','wish') else ''
     if to and to not in deck['names']:abort(400)
-    db['answers'].setdefault(j,[]).append(dict(body=body,to=to,author='' if k=='anon' else db['users'][u],ok=False))
+    if k!='anon':
+     users=db.setdefault('responded',{}).setdefault(j,[])
+     if u not in users:users.append(u)
+    db['answers'].setdefault(j,[]).append(dict(body=body,to=to,author='' if k=='anon' else db['users'][u],ok=True))
   else:
    admin()
    if op=='go':

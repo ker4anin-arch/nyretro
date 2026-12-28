@@ -39,23 +39,23 @@ async function act(op,obj={}){
  if(busy)return;if(op=='go'&&a.i===0&&obj.target===1)op='repeat';busy=true
  try{let r=await fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,i:a.i,round_id:a.round_id,...obj})})
  if(!r.ok)throw 0
- if(op=='send'){notice.textContent='Принято!';if(document.querySelector('textarea'))document.querySelector('textarea').value='';setTimeout(()=>notice.textContent='',2100)}
+ if(op=='send'){notice.textContent=obj.body?'Ответ отправлен на экран':'Голос принят!';if(document.querySelector('textarea'))document.querySelector('textarea').value='';setTimeout(()=>notice.textContent='',2100)}
  await poll()}catch{notice.textContent='Не удалось отправить. Проверьте подключение и текущий вопрос.'}finally{busy=false}}
 async function poll(){
  try{let r=await fetch('/state');if(r.status===403){location.reload();return}
  let x=await r.json();if(a&&x.rev<a.rev)return;a=x
  let {i,s,closed,voted,registered,options}=a,k=s.kind
- let signature=JSON.stringify([a.round_id,i,closed,voted,registered,options])
+ let signature=JSON.stringify([a.round_id,i,closed,voted,registered,options,a.choice_ids])
  if(signature!=key){
  key=signature
  let title='<h1>'+s.title+'</h1><p>'+s.text+'</p>'
  if(admin){
- resetArea.hidden=false;main.innerHTML='<nav><button class=dim onclick="act(\'go\',{target:a.i-1})">←</button><button onclick="act(\'go\',{target:a.i+1})">'+(i?'Дальше':'Старт')+' →</button></nav><select onchange="act(\'go\',{target:+this.value})">'+D.slides.map((z,n)=>'<option value="'+n+'" '+(n==i?'selected':'')+'>'+(n+1)+' · '+z.title.replaceAll('<br>',' ')+'</option>').join('')+'</select>'+title+'<small>Дальше · '+(D.slides[i+1]?.title||'Финал')+'</small>'+(s.video!=null?'<button class=dim onclick="act(\'skip\')">Пропустить видео</button><button class=dim onclick="act(\'repeat\')">Повторить видео</button>':'')+(k&&!['join','result'].includes(k)?'<button onclick="act(\'close\')">'+(closed?'Возобновить':'Закрыть ответы')+'</button><button class=dim onclick="act(\'all\')">Показать все ответы</button>':'')+'<p><a href="/export">Выгрузить итоги</a></p>'
+ resetArea.hidden=false;main.innerHTML='<nav><button class=dim onclick="act(\'go\',{target:a.i-1})">←</button><button onclick="act(\'go\',{target:a.i+1})">'+(i?'Дальше':'Старт')+' →</button></nav><select onchange="act(\'go\',{target:+this.value})">'+D.slides.map((z,n)=>'<option value="'+n+'" '+(n==i?'selected':'')+'>'+(n+1)+' · '+z.title.replaceAll('<br>',' ')+'</option>').join('')+'</select>'+title+'<small>Дальше · '+(D.slides[i+1]?.title||'Финал')+'</small>'+(s.video!=null?'<button class=dim onclick="act(\'skip\')">Пропустить видео</button><button class=dim onclick="act(\'repeat\')">Повторить видео</button>':'')+(k&&!['join','result'].includes(k)?'<button onclick="act(\'close\')">'+(closed?'Возобновить':'Закрыть ответы')+'</button>':'')+'<p><a href="/export">Выгрузить итоги</a></p>'
  }else if(!registered)main.innerHTML='<h1>Кто у нас на болоте?</h1><form onsubmit="event.preventDefault();act(\'name\',{name:this.who.value})"><input required name=who maxlength=28 placeholder="Ваше имя"><button>Присоединиться</button></form>'
  else if(!k||['join','result'].includes(k))main.innerHTML='<h1>Вы в игре!</h1>Смотрите на большой экран. Вопрос появится здесь автоматически.'
  else if(closed||voted)main.innerHTML=title+(closed?'Сбор ответов завершён.':'Ваш голос принят.')
- else if(['vote','law'].includes(k))main.innerHTML=title+(options.map((v,n)=>'<button onclick="act(\'send\',{choice:'+n+'})">'+esc(v)+'</button>').join('')||'Пока нет вариантов.')
- else main.innerHTML=title+(k=='anon'?'<small>Ответ без имени</small>':'<small>Ответ с вашим именем</small>')+'<form onsubmit="event.preventDefault();act(\'send\',{body:this.msg.value,to:this.recipient?.value})">'+(a.names.length?'<select required name=recipient><option value="">Кому?</option>'+a.names.map(n=>'<option>'+esc(n)+'</option>').join('')+'</select>':'')+'<textarea name=msg rows=4 maxlength=170 required placeholder="Ваш ответ"></textarea><button>Отправить</button></form>'
+ else if(['vote','law'].includes(k))main.innerHTML=title+(options.map((v,n)=>'<button onclick="act(\'send\',{choice:'+n+',choice_id:'+a.choice_ids[n]+'})">'+esc(v)+'</button>').join('')||'Пока нет вариантов.')
+ else main.innerHTML=title+(k=='anon'?'<small>Без имени · сразу на общем экране</small>':'<small>С вашим именем · сразу на общем экране</small>')+'<form onsubmit="event.preventDefault();act(\'send\',{body:this.msg.value,to:this.recipient?.value})">'+(a.names.length?'<select required name=recipient><option value="">Кому?</option>'+a.names.map(n=>'<option>'+esc(n)+'</option>').join('')+'</select>':'')+'<textarea name=msg rows=4 maxlength=170 required placeholder="Ваш ответ"></textarea><button>Отправить</button></form>'
  }
  if(admin){
  let html='<small>На связи · '+a.online.length+' · '+a.online.map(esc).join(', ')+'</small><p>Ответов · '+(a.rows.length+a.counts.reduce((n,r)=>n+r[1],0))+'</p>'+a.counts.map(([v,n])=>'<p>'+n+' · '+esc(v)+'</p>').join('')+a.rows.map((r,j)=>'<article>'+esc([r.author,r.to,r.body].filter(Boolean).join(' → '))+'<button class=dim onclick="act(\'allow\',{id:'+j+'})">'+(r.ok?'Скрыть':'На экран')+'</button></article>').reverse().join('')

@@ -98,7 +98,7 @@ function paint(){
  let stamp=show.join(',')+'|'+ids.length+'|'+board.focused
  if(board.dataset.stamp===stamp)return
  board.dataset.stamp=stamp
- el('tally').textContent=ids.length?'На экране · '+show.length+' из '+ids.length+(board.focused!=null?'   /   Пауза':''):''
+ el('tally').textContent=ids.length?(state.responded?'Ответили · '+state.responded+'   /   ':'')+'На экране · '+show.length+' из '+ids.length+(board.focused!=null?'   /   Пауза':''):''
  let old=[...board.children]
  old.filter(c=>!show.includes(+c.dataset.id)).forEach(c=>c.remove())
  show.forEach((id,n)=>{
