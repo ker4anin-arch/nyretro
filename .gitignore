@@ -1,0 +1,10 @@
+.env
+*.key
+.venv/
+runtime/
+session.*
+__pycache__/
+media/
+deck.json
+*.tar
+*.gpg
