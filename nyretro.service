@@ -1,0 +1,18 @@
+[Unit]
+Description=NY Retro
+After=network.target
+[Service]
+User=nyretro
+Group=nyretro
+WorkingDirectory=/opt/nyretro/runtime
+EnvironmentFile=/etc/nyretro.env
+ExecStart=/opt/nyretro/.venv/bin/python -u /opt/nyretro/runtime/server.py
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=nyretro
+[Install]
+WantedBy=multi-user.target
