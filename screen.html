@@ -6,6 +6,23 @@
 .faces{display:flex;flex-wrap:wrap;gap:1.3cqw .5cqw;margin-top:2cqw}.face{width:9.5cqw;text-align:center;padding:0;animation:rise .65s backwards;font:bold 1.24cqw Georgia;text-shadow:0 .12cqw .3cqw black}.face img,.mask{display:grid;place-items:center;font-size:4cqw;width:7.8cqw;height:7.8cqw;object-fit:cover;object-position:50% 30%;margin:0 auto .65cqw;border-radius:50%;border:.22cqw solid #ffc456;box-shadow:0 0 0 .18cqw #754123,0 .5cqw .9cqw #16080066;transition:.3s;background:#482823}.face:hover img,.face:hover .mask{transform:translateY(-.5cqw) scale(1.13)}.book .faces{position:absolute;left:51%;width:25%;justify-content:center;align-content:center;top:14%;height:59%;margin:0}.book .face{color:#51290f;text-shadow:none;width:11cqw;font-size:1.4cqw}.book .face:only-child{width:100%;font-size:2cqw}.book .face:only-child img{width:18cqw;height:21cqw}.book section{animation:none}.book section>*:not(.faces){animation:rise .6s both}.book .face img{width:10cqw;height:10cqw}.five .face{width:7.6cqw}.five .mask{width:6.7cqw;height:6.7cqw}.five .face{font-size:1.02cqw}
 #zoom img{max-height:80%;max-width:65%;border:.38cqw solid #e5b563}#qr{width:15cqw;border-radius:.7cqw}#live{font:italic 1.75cqw/1.2 Georgia;color:#ffe098;overflow-wrap:anywhere;white-space:pre-line}#live:not(:empty){border-left:.21cqw solid #f6a844;padding-left:1.1cqw;margin-top:1.2cqw}.roll{animation:roll 44s linear both;text-align:center;width:45%;font:2.6cqw/1.7 Georgia;position:absolute;top:100%}.roll:hover{animation-play-state:paused}#arm{position:absolute;z-index:10;inset:0;background:#071e1ef2;font:bold 3cqw Georgia}
 @keyframes rise{from{opacity:0;transform:translateY(1.6cqw)}}@keyframes roll{to{transform:translateY(calc(-100% - 35cqw))}}@keyframes enter{from{opacity:.25}}.compact h1{font-size:3.7cqw}.compact p{font-size:1.9cqw}
+.wall section{position:absolute;top:7%;width:61%;margin-left:5%;animation:none}
+.wall h1{font-size:3.85cqw;margin:1cqw 0}.wall p{font-size:1.75cqw;margin:.6cqw 0;max-width:52cqw}
+.wall:before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#100705ac,transparent 83%),linear-gradient(transparent 25%,#0d030889)}
+.wall #live{display:none}
+#papers{position:absolute;inset:39% 3% 11%;display:flex;justify-content:center;gap:2.4cqw}
+.note{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.05cqw;width:29cqw;max-width:100%;padding:2cqw 1.65cqw;color:#432010;background:radial-gradient(ellipse,#fff5d5 15%,#ffe4ae 63%,#d6974d 100%);box-shadow:inset 0 0 2cqw #9a4f2360,0 .7cqw 1.6cqw #13060199;animation:fly .58s cubic-bezier(.15,.83,.3,1.08) backwards;transition:width .4s}
+.note:only-child{width:45cqw}.note:nth-last-child(2):first-child,.note:nth-last-child(2):first-child+button{width:36cqw}
+.note:before,.note:after{content:"";position:absolute;left:-3%;width:106%;height:1.65cqw;border-radius:.65cqw;background:linear-gradient(90deg,#793610,#f4c278 3%,transparent 8% 92%,#edbb67 97%,#73300c),linear-gradient(#c17a31,#fff2b3 22%,#edbd73 54%,#91451d 93%);box-shadow:0 .25cqw .38cqw #33120488}
+.note:before{top:-.5cqw}.note:after{bottom:-.5cqw}
+.note header{display:flex;align-items:center;justify-content:center;gap:.85cqw;max-width:100%;font:bold 1.65cqw/1.1 Georgia;color:#872d16;overflow-wrap:anywhere}
+.note header span{min-width:0}.note em{display:block;color:#714326;font:italic 1.25cqw Georgia;margin-top:.25cqw}
+.note img,.seal{width:5.25cqw;height:5.25cqw;object-fit:cover;object-position:50% 30%;border-radius:50%;border:.2cqw solid #a36928;flex:none;box-shadow:0 .13cqw .3cqw #5a310666}
+.seal{background-size:500% auto;background-position-y:42%}
+.note strong{font:normal 2cqw/1.15 Georgia;white-space:pre-line;overflow-wrap:anywhere;max-width:100%}
+#tally{position:absolute;bottom:2.8%;left:5%;font:bold 1.2cqw Arial;text-shadow:0 2px 6px black}
+@keyframes fly{from{opacity:0;transform:translateY(25cqw) rotate(-8deg) scale(.8)}}
+@media(prefers-reduced-motion:reduce){.note{animation:none}}
 </style>
 <main id="box"><div id="art"></div><div id="shade"></div><canvas id="fx" width="1672" height="941"></canvas><div id="layer"></div><nav><button onclick="go(i-1)">‹</button><span id="counter"></span><button onclick="go(i+1)">›</button><button onclick="full()">⛶</button></nav><video playsinline id="film" hidden></video></main>
 <script>
@@ -36,9 +53,68 @@ function draw(n){
  if(s.video!=null){film.src=src('v'+s.video+'.mp4');film.load();if(i>0)timer=setTimeout(cue,[0,2700,2100,2300,1600,2550,3800][s.video])}
  update()
 }
+let displayed=[],rotateAt=0
+function fitNote(card){
+ let body=card.querySelector('strong'),size=2
+ body.style.fontSize=size+'cqw'
+ while(body.offsetHeight+card.firstChild.offsetHeight>card.clientHeight-box.clientWidth*.055&&size>1){size-=.06;body.style.fontSize=size+'cqw'}
+}
+function paper(row,id){
+ let card=document.createElement('button'),head=document.createElement('header'),info=document.createElement('span'),body=document.createElement('strong')
+ card.className='note';card.dataset.id=id
+ let who=row.to?D.names.indexOf(row.to):-1
+ if(who>=0){
+  let pic
+  if(who>=20&&who<25){
+   pic=document.createElement('div');pic.className='seal'
+   pic.style.backgroundImage='url('+src('s6.png')+')'
+   pic.style.backgroundPositionX=(who-20)*25+'%'
+  }else{pic=document.createElement('img');pic.alt=row.to;pic.src=src('p'+who+'.webp')}
+  head.append(pic)
+ }
+ info.textContent=row.to||row.author||'Анонимно'
+ if(row.to&&row.author){let by=document.createElement('em');by.textContent='От кого · '+row.author;info.append(by)}
+ head.append(info);body.textContent=row.body.replace(/\s+/g,' ').trim()
+ card.append(head,body)
+ card.onclick=()=>{rotateAt=Date.now()+15000;const board=el('papers');board.focused=board.focused===id?null:id;paint()}
+ return card
+}
+function paint(){
+ let board=el('papers'),now=Date.now()
+ if(!board){board=document.createElement('div');board.id='papers';layer.append(board);let label=document.createElement('div');label.id='tally';layer.append(label);displayed=[];rotateAt=0}
+ const ids=state.rows.flatMap((r,n)=>r.ok?[n]:[])
+ layer.classList.toggle('wall',!!ids.length)
+ let fresh=ids.filter(n=>!displayed.includes(n))
+ displayed=ids
+ if(!ids.includes(board.focused))board.focused=null
+ if(fresh.length||!rotateAt){
+  board.offset=Math.max(0,ids.length-3)
+  rotateAt=now+12000
+ }else if(now>=rotateAt&&ids.length>3&&board.focused==null){
+  board.offset=(board.offset+3)%ids.length;rotateAt=now+12000
+ }
+ board.offset=Math.min(board.offset,Math.max(0,ids.length-1))
+ let show=board.focused!=null?[board.focused]:ids.length<=3?ids:[0,1,2].map(n=>ids[(board.offset+n)%ids.length])
+ let stamp=show.join(',')+'|'+ids.length+'|'+board.focused
+ if(board.dataset.stamp===stamp)return
+ board.dataset.stamp=stamp
+ el('tally').textContent=ids.length?'На экране · '+show.length+' из '+ids.length+(board.focused!=null?'   /   Пауза':''):''
+ let old=[...board.children]
+ old.filter(c=>!show.includes(+c.dataset.id)).forEach(c=>c.remove())
+ show.forEach((id,n)=>{
+  let card=old.find(c=>+c.dataset.id===id)
+  if(!card){card=paper(state.rows[id],id);card.style.animationDelay=n*.09+'s'}
+  if(board.children[n]!==card)board.insertBefore(card,board.children[n]||null)
+ })
+ for(let c of board.children)fitNote(c)
+ setTimeout(()=>{for(let c of board.children)if(c.isConnected)fitNote(c)},460)
+}
+addEventListener('resize',()=>document.querySelectorAll('.note').forEach(fitNote))
+
 function update(){
  let l=el('live');if(!s.kind||!l)return
  if(offline){if(s.kind==='join')l.textContent='QR-код появится при запуске с сервера.';if(s.kind==='result')l.textContent='Здесь появятся итоги голосования.';return}
+ if(['text','anon','thanks','wish'].includes(s.kind))return paint()
  let {rows,online,counts}=state,answers=rows.filter(r=>r.ok).map(r=>[r.author,r.to,r.body].filter(Boolean).join(' → '))
  if(s.kind=='join')answers=['На связи · '+online.length]
  if(counts.length)answers=counts.map(([v,c])=>c+' голосов · '+v)
