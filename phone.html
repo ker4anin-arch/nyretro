@@ -1,13 +1,43 @@
 <!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Болото 2026</title>
-<style>*{box-sizing:border-box}body{max-width:580px;margin:auto;background:radial-gradient(at top left,#204b43,#071918 75%) fixed;color:#fff4db;font:18px/1.45 system-ui;padding:24px 18px 90px}h1{font: bold 36px/1.05 Georgia;text-wrap:balance}small,a{color:#ffd584}input,textarea,button,select{font:inherit;width:100%;padding:13px;border-radius:14px;border:none;background:#fff2d6;color:#241909;margin:6px 0}button{background:#ffcb70;cursor:pointer;font-weight:bold}button:active{transform:scale(.97)}.dim{background:#25473f;color:white}nav{display:flex;gap:8px;position:sticky;top:0;background:#102d27;z-index:2}article{border-top:1px solid #fff4;padding:12px 0;overflow-wrap:anywhere}#notice{position:fixed;bottom:0;background:#592016;padding:8px}#notice:empty{display:none}label{display:block;margin:10px 0}label input{width:auto}p{white-space:pre-line}</style>
+<style>*{box-sizing:border-box}body{max-width:580px;margin:auto;background:radial-gradient(at top left,#204b43,#071918 75%) fixed;color:#fff4db;font:18px/1.45 system-ui;padding:24px 18px 90px}h1{font: bold 36px/1.05 Georgia;text-wrap:balance}small,a{color:#ffd584}input,textarea,button,select{font:inherit;width:100%;padding:13px;border-radius:14px;border:none;background:#fff2d6;color:#241909;margin:6px 0}button{background:#ffcb70;cursor:pointer;font-weight:bold}button:active{transform:scale(.97)}.dim{background:#25473f;color:white}nav{display:flex;gap:8px;position:sticky;top:0;background:#102d27;z-index:2}article{border-top:1px solid #fff4;padding:12px 0;overflow-wrap:anywhere}#notice{position:fixed;bottom:0;background:#592016;padding:8px}#notice:empty{display:none}label{display:block;margin:10px 0}label input{width:auto}p{white-space:pre-line}#resetArea{margin-top:42px;padding-top:16px;border-top:1px solid #fff3}
+#resetArea button{color:#ffb397;background:transparent;border:1px solid #ffb39777}
+dialog{max-width:min(420px,92vw);border:1px solid #ffdf9744;border-radius:20px;padding:22px;background:#102d27;color:#fff4db}
+dialog::backdrop{background:#000b}dialog h2{margin:0;font: bold 28px Georgia}#confirmReset{background:#ab392b;color:white}#resetMsg{font-size:15px;overflow-wrap:anywhere}
+</style>
 <small id="brand"></small><div id="main"></div><div id="feed"></div><div id="notice"></div>
+<div hidden id="resetArea"><button id="restart">Начать заново</button><p id="resetMsg" role="status"></p></div>
+<dialog id="confirmBox"><h2>Начать новую встречу?</h2>
+<p>Сервер сохранит текущую сессию в архиве. Ответы, голоса и список участников очистятся. На экране появится обложка, а участникам понадобится новый QR-код.</p>
+<button class="dim" id="cancelReset" autofocus>Отмена</button>
+<button id="confirmReset">Сохранить архив и начать заново</button></dialog>
 <script>
 const admin=location.pathname=='/admin',esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 let a,D,key='',busy=false
+let pending
+restart.onclick=()=>{
+ if(!a||busy)return
+ pending={op:'reset',round_id:a.round_id,rev:a.rev,confirm:'RESET'}
+ confirmBox.showModal()
+}
+cancelReset.onclick=()=>confirmBox.close()
+confirmReset.onclick=async()=>{
+ if(!admin||busy)return
+ busy=true;confirmReset.disabled=true
+ let msg
+ try{
+  let res=await fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pending)})
+  if(res.ok)msg='Новая встреча готова. Архив на сервере — '+(await res.json()).archive
+  else if(res.status===503)msg='Ошибка записи. Текущая сессия сохранена.'
+  else msg='Состояние встречи изменилось. Проверьте слайд и повторите при необходимости.'
+ }catch{msg='Нет связи. Проверьте состояние встречи перед повтором.'}
+ finally{busy=false;confirmReset.disabled=false;confirmBox.close()}
+ await poll();resetMsg.textContent=msg;notice.textContent=msg
+ setTimeout(()=>{if(notice.textContent===msg)notice.textContent=''},7000)
+}
 brand.textContent='БОЛОТО  ·  2026  /  '+(admin?'ВЕДУЩИЙ':'СОВЕТ КОРОЛЕВСТВА')
 async function act(op,obj={}){
  if(busy)return;if(op=='go'&&a.i===0&&obj.target===1)op='repeat';busy=true
- try{let r=await fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,i:a.i,...obj})})
+ try{let r=await fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,i:a.i,round_id:a.round_id,...obj})})
  if(!r.ok)throw 0
  if(op=='send'){notice.textContent='Принято!';if(document.querySelector('textarea'))document.querySelector('textarea').value='';setTimeout(()=>notice.textContent='',2100)}
  await poll()}catch{notice.textContent='Не удалось отправить. Проверьте подключение и текущий вопрос.'}finally{busy=false}}
@@ -15,12 +45,12 @@ async function poll(){
  try{let r=await fetch('/state');if(r.status===403){location.reload();return}
  let x=await r.json();if(a&&x.rev<a.rev)return;a=x
  let {i,s,closed,voted,registered,options}=a,k=s.kind
- let signature=JSON.stringify([i,closed,voted,registered,options])
+ let signature=JSON.stringify([a.round_id,i,closed,voted,registered,options])
  if(signature!=key){
  key=signature
  let title='<h1>'+s.title+'</h1><p>'+s.text+'</p>'
  if(admin){
- main.innerHTML='<nav><button class=dim onclick="act(\'go\',{target:a.i-1})">←</button><button onclick="act(\'go\',{target:a.i+1})">'+(i?'Дальше':'Старт')+' →</button></nav><select onchange="act(\'go\',{target:+this.value})">'+D.slides.map((z,n)=>'<option value="'+n+'" '+(n==i?'selected':'')+'>'+(n+1)+' · '+z.title.replaceAll('<br>',' ')+'</option>').join('')+'</select>'+title+'<small>Дальше · '+(D.slides[i+1]?.title||'Финал')+'</small>'+(s.video!=null?'<button class=dim onclick="act(\'skip\')">Пропустить видео</button><button class=dim onclick="act(\'repeat\')">Повторить видео</button>':'')+(k&&!['join','result'].includes(k)?'<button onclick="act(\'close\')">'+(closed?'Возобновить':'Закрыть ответы')+'</button><button class=dim onclick="act(\'all\')">Показать все ответы</button>':'')+'<p><a href="/export">Выгрузить итоги</a></p>'
+ resetArea.hidden=false;main.innerHTML='<nav><button class=dim onclick="act(\'go\',{target:a.i-1})">←</button><button onclick="act(\'go\',{target:a.i+1})">'+(i?'Дальше':'Старт')+' →</button></nav><select onchange="act(\'go\',{target:+this.value})">'+D.slides.map((z,n)=>'<option value="'+n+'" '+(n==i?'selected':'')+'>'+(n+1)+' · '+z.title.replaceAll('<br>',' ')+'</option>').join('')+'</select>'+title+'<small>Дальше · '+(D.slides[i+1]?.title||'Финал')+'</small>'+(s.video!=null?'<button class=dim onclick="act(\'skip\')">Пропустить видео</button><button class=dim onclick="act(\'repeat\')">Повторить видео</button>':'')+(k&&!['join','result'].includes(k)?'<button onclick="act(\'close\')">'+(closed?'Возобновить':'Закрыть ответы')+'</button><button class=dim onclick="act(\'all\')">Показать все ответы</button>':'')+'<p><a href="/export">Выгрузить итоги</a></p>'
  }else if(!registered)main.innerHTML='<h1>Кто у нас на болоте?</h1><form onsubmit="event.preventDefault();act(\'name\',{name:this.who.value})"><input required name=who maxlength=28 placeholder="Ваше имя"><button>Присоединиться</button></form>'
  else if(!k||['join','result'].includes(k))main.innerHTML='<h1>Вы в игре!</h1>Смотрите на большой экран. Вопрос появится здесь автоматически.'
  else if(closed||voted)main.innerHTML=title+(closed?'Сбор ответов завершён.':'Ваш голос принят.')

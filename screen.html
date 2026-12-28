@@ -34,7 +34,7 @@ function hide(){clearTimeout(timer);film.pause();film.hidden=true;film.controls=
 function finish(){hide();if(i===0)go(1)}
 film.onended=finish;film.onclick=()=>{if(!film.controls)finish()}
 function cue(){if(s.video==null)return;clearTimeout(timer);film.hidden=false;film.muted=false;film.currentTime=0;film.play().catch(()=>{if(!film.hidden)film.controls=true})}
-async function send(target){let r=await fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'go',i,target})});if(r.ok)poll()}
+async function send(target){let r=await fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'go',i,target,round_id:state.round_id})});if(r.ok)poll()}
 function go(n){if(n<0||n>=D.slides.length)return;if(!offline)return send(n);draw(n)}
 function forward(){if(!film.hidden)return finish();if(i===0)return cue();go(i+1)}
 function closeZoom(){el('zoom')?.remove()}
@@ -124,8 +124,8 @@ function update(){
  if(value!==l.textContent){l.textContent=value;l.animate([{opacity:0},{opacity:1}],400)}
 }
 async function poll(){
- try{let r=await fetch('/state');if(r.status===403){location.reload();return}let x=await r.json();if(x.rev<rev)return;state=x
- if(i!==x.i)draw(x.i)
+ try{let r=await fetch('/state');if(r.status===403){location.reload();return}let x=await r.json();if(x.rev<rev)return;let reset=state.round_id!==x.round_id;state=x
+ if(reset||i!==x.i)draw(x.i)
  else if(rev!==x.rev){if(x.signal==='skip')finish();else if(x.signal==='repeat'||i===0)cue()}
  rev=x.rev;update();counter.style.color=''
  }catch{counter.style.color='salmon'}}

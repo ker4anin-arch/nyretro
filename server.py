@@ -15,6 +15,33 @@ lock=threading.RLock()
 file=Path(os.getenv('STATE','session.json'))
 db=json.loads(file.read_text()) if file.exists() else dict(i=0,answers={},votes={},users={},closed=[],rev=0)
 online={}
+db.setdefault('round_id',secrets.token_hex(12))
+
+def reset_round():
+ global db,token
+ archives=file.parent/'archives'
+ archives.mkdir(mode=0o700,exist_ok=True)
+ backup=archives/('retro-'+time.strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(4)+'.json')
+ fresh=dict(i=0,answers={},votes={},users={},closed=[],rev=db['rev']+1,
+            round_id=secrets.token_hex(12),signal='reset')
+ next_token=secrets.token_urlsafe(12)
+ with backup.open('x') as out:
+  os.fchmod(out.fileno(),0o600)
+  json.dump(db,out,ensure_ascii=False)
+  out.flush()
+  os.fsync(out.fileno())
+ tmp=file.with_suffix('.tmp')
+ with tmp.open('w') as out:
+  os.fchmod(out.fileno(),0o600)
+  json.dump(fresh,out)
+  out.flush()
+  os.fsync(out.fileno())
+ tmp.replace(file)
+ db=fresh
+ token=next_token
+ online.clear()
+ return dict(ok=True,archive=backup.name)
+
 def save():
  tmp=file.with_suffix('.tmp')
  tmp.write_text(json.dumps(db,ensure_ascii=False))
@@ -22,7 +49,7 @@ def save():
 def admin():
  if not session.get('admin'):abort(403)
 def auth():
- if not session.get('admin') and not session.get('uid'):abort(403)
+ if not session.get('admin') and (not session.get('uid') or session.get('round_id')!=db['round_id']):abort(403)
 @app.after_request
 def headers(r):
  r.headers['Cache-Control']='private, max-age=3600' if request.path.startswith('/media/') else 'no-store'
@@ -32,10 +59,16 @@ def headers(r):
 def home():return redirect('/screen')
 @app.route('/join')
 def join():
- if request.args.get('key')==token:
-  session.setdefault('uid',secrets.token_hex(16))
-  return redirect('/join')
- auth()
+ with lock:
+  if 'key' in request.args:
+   if request.args['key']!=token:
+    return 'Ссылка устарела. Отсканируйте новый QR-код на экране.',410
+   if session.get('round_id')!=db['round_id']:
+    session.update(uid=secrets.token_hex(16),round_id=db['round_id'])
+   return redirect('/join')
+  if session.get('round_id')!=db['round_id']:
+   return 'Сессия завершена. Отсканируйте новый QR-код на экране.',410
+  auth()
  return send_file('phone.html')
 @app.route('/screen',methods=['GET','POST'])
 @app.route('/admin',methods=['GET','POST'])
@@ -71,21 +104,30 @@ def results(i):
  return sorted([[s,v.count(j)] for j,s in enumerate(opts)],key=lambda x:-x[1])
 @app.get('/state')
 def state():
- auth()
  with lock:
-  u=session.get('uid')
+  auth()
+  u=session.get('uid') if session.get('round_id')==db['round_id'] else None
   if u:online[u]=time.time()
   i=db['i'];s=slides[i];k=s['kind'];j=str(i)
   a=db['answers'].get(j,[])
-  out=dict(signal=db.get('signal',''),i=i,rev=db['rev'],closed=j in db['closed'],s=s,options=options(i),registered=u in db['users'],voted=u in db['votes'].get(j,{}),names=deck['names'] if k=='thanks' else [deck['names'][p] for p in (4,17,15)] if k=='wish' else [])
+  out=dict(round_id=db['round_id'],signal=db.get('signal',''),i=i,rev=db['rev'],closed=j in db['closed'],s=s,options=options(i),registered=u in db['users'],voted=u in db['votes'].get(j,{}),names=deck['names'] if k=='thanks' else [deck['names'][p] for p in (4,17,15)] if k=='wish' else [])
   if session.get('admin'):
    out.update(rows=a,counts=results(i-1 if k=='result' else i),online=[n for key,n in db['users'].items() if time.time()-online.get(key,0)<12])
   return out
 @app.post('/do')
 def action():
- auth()
- x=request.get_json();op=x['op'];u=session.get('uid')
+ x=request.get_json();op=x['op']
  with lock:
+  auth()
+  if x.get('round_id')!=db['round_id']:abort(409)
+  if op=='reset':
+   admin()
+   if x.get('confirm')!='RESET' or x.get('rev')!=db['rev']:abort(409)
+   try:return reset_round()
+   except OSError:
+    app.logger.exception('Could not archive or replace session')
+    return {'error':'save'},503
+  u=session.get('uid') if session.get('round_id')==db['round_id'] else None
   i=db['i'];j=str(i);k=slides[i]['kind']
   if op=='name' and u:
    n=str(x['name']).strip()[:28]
